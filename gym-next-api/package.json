@@ -31,8 +31,5 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
     "typescript": "^5"
-  },
-
-    "seed": "tsx prisma/seed.ts"
   }
 }
