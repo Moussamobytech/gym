@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useContext } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, TextInput, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, TextInput, TouchableOpacity, ScrollView, RefreshControl, Platform } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
@@ -11,16 +11,20 @@ import { TrainingCard } from '../components/TrainingCard';
 
 type Props = ClientTabScreenProps<'Home'>;
 
-const CATEGORIES = ['Tous', 'Musculation', 'Cardio', 'Yoga', 'CrossFit'];
+const CATEGORIES = ['Tous', 'Musculation', 'Cardio', 'Yoga', 'CrossFit', 'Zumba'];
 
 export default function ClientHomeScreen({ navigation }: Props) {
   const { authState } = useContext(AuthContext);
   const [trainings, setTrainings] = useState<Training[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Tous');
 
-  const fetchActiveTrainings = async () => {
+  const fetchActiveTrainings = async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    }
     try {
       const headers = { Authorization: `Bearer ${authState.jwt}` };
       let res = await fetch(`${API_URL}/trainings/active`, { headers });
@@ -38,6 +42,7 @@ export default function ClientHomeScreen({ navigation }: Props) {
       setTrainings([]);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -48,10 +53,12 @@ export default function ClientHomeScreen({ navigation }: Props) {
   );
 
   const filteredTrainings = trainings.filter((t) => {
-    const matchesSearch = t.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          (t.description || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory === 'Tous' || 
-                            t.name.toLowerCase().includes(selectedCategory.toLowerCase());
+    const matchesSearch =
+      t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (t.description || '').toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCategory =
+      selectedCategory === 'Tous' ||
+      t.name.toLowerCase().includes(selectedCategory.toLowerCase());
     return matchesSearch && matchesCategory;
   });
 
@@ -60,14 +67,14 @@ export default function ClientHomeScreen({ navigation }: Props) {
       <View style={styles.titleRow}>
         <View>
           <Text style={styles.welcomeText}>ESPACE MUSCULATION & COURS</Text>
-          <Text style={styles.sectionTitle}>Salles Disponibles ⚡</Text>
+          <Text style={styles.sectionTitle}>Activités & Programmes ⚡</Text>
         </View>
       </View>
 
       <View style={styles.searchBar}>
         <Ionicons name="search-outline" size={20} color={colors.textSecondary} style={{ marginRight: 10 }} />
         <TextInput
-          placeholder="Rechercher un cours ou une salle..."
+          placeholder="Rechercher un cours ou une discipline..."
           placeholderTextColor={colors.textSecondary}
           style={styles.searchInput}
           value={searchQuery}
@@ -80,7 +87,12 @@ export default function ClientHomeScreen({ navigation }: Props) {
         )}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoriesScrollView} contentContainerStyle={styles.categoriesContainer}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.categoriesScrollView}
+        contentContainerStyle={styles.categoriesContainer}
+      >
         {CATEGORIES.map((cat) => {
           const isActive = selectedCategory === cat;
           return (
@@ -107,17 +119,25 @@ export default function ClientHomeScreen({ navigation }: Props) {
           keyExtractor={(item) => item.id.toString()}
           ListHeaderComponent={renderHeader}
           renderItem={({ item }) => (
-            <TrainingCard 
-              training={item} 
+            <TrainingCard
+              training={item}
               onPress={() => navigation.navigate('ClientTrainingDetails', { training: item })}
             />
           )}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => fetchActiveTrainings(true)}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Ionicons name="barbell-outline" size={48} color={colors.textSecondary} style={{ marginBottom: 12 }} />
-              <Text style={styles.emptyText}>Aucun exercice trouvé pour cette recherche.</Text>
+              <Text style={styles.emptyText}>Aucune activité disponible pour cette recherche.</Text>
             </View>
           }
         />
@@ -128,7 +148,7 @@ export default function ClientHomeScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  listContent: { paddingHorizontal: 20, paddingTop: 54, paddingBottom: 24 },
+  listContent: { paddingHorizontal: 20, paddingTop: Platform.OS === 'ios' ? 54 : 28, paddingBottom: 24 },
   headerContainer: { marginBottom: 20 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   welcomeText: { color: colors.primary, fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginBottom: 4 },
@@ -162,5 +182,5 @@ const styles = StyleSheet.create({
   categoryText: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
   categoryTextActive: { color: '#090A0F', fontWeight: '900' },
   emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48 },
-  emptyText: { color: colors.textSecondary, fontSize: 15, textAlign: 'center' }
+  emptyText: { color: colors.textSecondary, fontSize: 15, textAlign: 'center' },
 });

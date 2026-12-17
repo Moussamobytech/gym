@@ -11,6 +11,7 @@ import { AuthContextType } from '../types/auth';
 import { RootStackParamList, ClientTabParamList, ManagerTabParamList, SuperAdminTabParamList } from '../types/navigation';
 import { API_URL } from '../config';
 import { usePushNotifications } from '../hooks/usePushNotifications';
+import { AppLoader } from '../components/AppLoader';
 
 import WelcomeScreen from '../screens/WelcomeScreen';
 import LoginScreen from '../screens/LoginScreen';
@@ -159,7 +160,7 @@ export default function AppNavigator() {
   }, [authState.jwt, expoPushToken]);
 
   if (isLoading) {
-    return null; // ou un écran de chargement (ActivityIndicator)
+    return <AppLoader message="Chargement de votre espace..." />;
   }
 
   return (

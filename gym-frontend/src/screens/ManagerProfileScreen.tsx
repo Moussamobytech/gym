@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  Alert,
   Image,
   TouchableOpacity,
   ActivityIndicator,
@@ -60,18 +59,20 @@ export default function ManagerProfileScreen() {
         setPhoneNumber(data.phoneNumber || '');
         setProfileImageUrl(data.profileImageUrl || null);
       } else {
-        Alert.alert(
-          'Erreur',
-          'Impossible de récupérer les informations du profil.'
-        );
+        showAlert({
+          type: 'error',
+          title: 'Erreur',
+          message: 'Impossible de récupérer les informations du profil.',
+        });
       }
     } catch (e) {
       console.error('Erreur fetchProfile:', e);
 
-      Alert.alert(
-        'Erreur',
-        'Impossible de charger le profil.'
-      );
+      showAlert({
+        type: 'error',
+        title: 'Erreur',
+        message: 'Impossible de charger le profil.',
+      });
     } finally {
       setLoading(false);
     }
@@ -92,10 +93,11 @@ export default function ManagerProfileScreen() {
         await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (status !== 'granted') {
-        Alert.alert(
-          'Permission nécessaire',
-          'Autorisez l’accès à votre galerie pour modifier votre photo de profil.'
-        );
+        showAlert({
+          type: 'warning',
+          title: 'Permission nécessaire',
+          message: 'Autorisez l’accès à votre galerie pour modifier votre photo de profil.',
+        });
         return;
       }
 
@@ -120,10 +122,11 @@ export default function ManagerProfileScreen() {
     } catch (e) {
       console.error('Erreur sélection image:', e);
 
-      Alert.alert(
-        'Erreur',
-        'Impossible de sélectionner cette image.'
-      );
+      showAlert({
+        type: 'error',
+        title: 'Erreur',
+        message: 'Impossible de sélectionner cette image.',
+      });
     }
   };
 
@@ -134,26 +137,29 @@ export default function ManagerProfileScreen() {
    */
   const handleSave = async () => {
     if (!firstName.trim() || !lastName.trim()) {
-      Alert.alert(
-        'Informations manquantes',
-        'Veuillez renseigner votre prénom et votre nom.'
-      );
+      showAlert({
+        type: 'warning',
+        title: 'Informations manquantes',
+        message: 'Veuillez renseigner votre prénom et votre nom.',
+      });
       return;
     }
 
     if (!phoneNumber.trim()) {
-      Alert.alert(
-        'Informations manquantes',
-        'Veuillez renseigner votre numéro de téléphone.'
-      );
+      showAlert({
+        type: 'warning',
+        title: 'Informations manquantes',
+        message: 'Veuillez renseigner votre numéro de téléphone.',
+      });
       return;
     }
 
     if (!authState.jwt) {
-      Alert.alert(
-        'Session expirée',
-        'Veuillez vous reconnecter.'
-      );
+      showAlert({
+        type: 'error',
+        title: 'Session expirée',
+        message: 'Veuillez vous reconnecter.',
+      });
       return;
     }
 
@@ -175,25 +181,28 @@ export default function ManagerProfileScreen() {
       });
 
       if (res.ok) {
-        Alert.alert(
-          'Profil mis à jour',
-          'Vos informations ont été enregistrées avec succès.'
-        );
+        showAlert({
+          type: 'success',
+          title: 'Profil mis à jour',
+          message: 'Vos informations ont été enregistrées avec succès.',
+        });
       } else {
         const err = await res.text();
 
-        Alert.alert(
-          'Erreur',
-          err || 'Erreur lors de la mise à jour du profil.'
-        );
+        showAlert({
+          type: 'error',
+          title: 'Erreur',
+          message: err || 'Erreur lors de la mise à jour du profil.',
+        });
       }
     } catch (e) {
       console.error('Erreur sauvegarde profil:', e);
 
-      Alert.alert(
-        'Erreur réseau',
-        'Impossible de joindre le serveur.'
-      );
+      showAlert({
+        type: 'error',
+        title: 'Erreur réseau',
+        message: 'Impossible de joindre le serveur.',
+      });
     } finally {
       setSaving(false);
     }

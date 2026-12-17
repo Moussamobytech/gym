@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { View, Text, StyleSheet, Animated, Modal } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { colors } from "../theme/colors";
 
 interface AppLoaderProps {
@@ -33,7 +34,7 @@ export const AppLoader = ({ visible = true, message, fullScreen = false }: AppLo
         <Animated.View style={[styles.spinnerOuter, { transform: [{ rotate: spin }] }]} />
         <Animated.View style={[styles.spinnerInner, { opacity: pulse }]} />
         <View style={styles.spinnerCenter}>
-          <Text style={styles.spinnerIcon}>?</Text>
+          <Ionicons name="barbell" size={18} color={colors.primary} />
         </View>
       </View>
       {message ? <Text style={styles.message}>{message}</Text> : null}

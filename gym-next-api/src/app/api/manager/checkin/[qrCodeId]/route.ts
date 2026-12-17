@@ -12,13 +12,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ qrC
     const { qrCodeId } = await params;
     const user = await prisma.user.findUnique({ where: { qrCodeId } });
 
-    if (!user) {
-      return NextResponse.json({ message: 'QR Code invalide !' }, { status: 400 });
+    if (!user || user.role !== 'CLIENT') {
+      return NextResponse.json({ message: 'QR Code client invalide !' }, { status: 400 });
+    }
+
+    if (user.managerId !== auth.userId) {
+      return NextResponse.json({ message: 'Ce membre n’est pas inscrit dans votre salle.' }, { status: 403 });
+    }
+
+    const isExpired = user.subscriptionEndDate ? new Date(user.subscriptionEndDate) < new Date() : true;
+    if (user.paymentStatus !== 'PAID' || isExpired) {
+      return NextResponse.json(
+        { message: `Accès refusé pour ${user.firstName || ''} ${user.lastName || ''} : abonnement ${user.paymentStatus === 'PENDING' ? 'en attente' : 'expiré'}.`.trim() },
+        { status: 403 }
+      );
     }
 
     await prisma.checkIn.create({ data: { userId: user.id } });
 
-    // Enregistrer la notification en BDD (visible sur le web) et envoyer le Push Expo si token mobile present
     await createAndSendNotification({
       userId: user.id,
       title: '✅ Accès Validé',
@@ -26,7 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ qrC
       data: { type: 'CHECK_IN', userId: user.id }
     }).catch(err => console.error('Erreur notification checkin:', err));
 
-    return NextResponse.json({ 
+    return NextResponse.json({
       message: 'Check-in réussi pour : ' + (user.firstName || '') + ' ' + (user.lastName || ''),
       user
     });

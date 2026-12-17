@@ -1,89 +1,242 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Button, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform } from 'react-native';
 import { Camera, CameraView } from 'expo-camera';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { RootStackScreenProps } from '../types/navigation';
+import { Input } from '../components/Input';
+import { Button } from '../components/Button';
+import { useAlert } from '../components/CustomAlert';
 
 type Props = RootStackScreenProps<'PreAuthScanner'>;
+
+function extractManagerId(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsedUrl = new URL(trimmed);
+    return (parsedUrl.searchParams.get('managerId') || trimmed).trim();
+  } catch {
+    const match = trimmed.match(/[?&]managerId=([^&]+)/i);
+    if (match) return decodeURIComponent(match[1]).trim();
+    return trimmed;
+  }
+}
 
 export default function PreAuthScannerScreen({ navigation }: Props) {
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [scanned, setScanned] = useState(false);
+  const [manualCode, setManualCode] = useState('');
+  const { showAlert, AlertComponent } = useAlert();
 
   useEffect(() => {
     const getBarCodeScannerPermissions = async () => {
-      const { status } = await Camera.requestCameraPermissionsAsync();
-      setHasPermission(status === 'granted');
+      try {
+        const { status } = await Camera.requestCameraPermissionsAsync();
+        setHasPermission(status === 'granted');
+      } catch {
+        setHasPermission(false);
+      }
     };
     getBarCodeScannerPermissions();
   }, []);
 
-  const handleBarCodeScanned = ({ type, data }: { type: string; data: string }) => {
-    setScanned(true);
-    const rawData = data.trim();
-    let extractedId = rawData;
-
-    try {
-      const parsedUrl = new URL(rawData);
-      extractedId = parsedUrl.searchParams.get('managerId') || rawData;
-    } catch {
-      const managerIdMatch = rawData.match(/[?&]managerId=([^&]+)/i);
-      if (managerIdMatch) {
-        extractedId = decodeURIComponent(managerIdMatch[1]);
-      }
+  const promptActionForManager = (rawData: string) => {
+    const extractedId = extractManagerId(rawData);
+    if (!extractedId) {
+      showAlert({
+        type: 'warning',
+        title: 'Code manquant',
+        message: 'Veuillez scanner ou saisir un code de salle valide.',
+      });
+      return;
     }
 
-    extractedId = extractedId.trim();
-
-    Alert.alert(
-      'Action Requise',
-      'Que souhaitez-vous faire ?',
-      [
+    showAlert({
+      type: 'info',
+      title: 'Salle détectée',
+      message: 'Que souhaitez-vous faire pour cette salle ?',
+      buttons: [
         {
           text: "M'inscrire",
           onPress: () => navigation.navigate('Register', { managerId: extractedId }),
-          style: 'default',
         },
         {
           text: 'Payer mon mois',
           onPress: () => navigation.navigate('Login', { intent: 'RENEW', managerId: extractedId }),
-          style: 'default',
         },
         {
           text: 'Annuler',
-          onPress: () => setScanned(false),
           style: 'cancel',
-        }
-      ]
-    );
+          onPress: () => setScanned(false),
+        },
+      ],
+    });
   };
 
-  if (hasPermission === null) return <View style={styles.container}><Text style={styles.text}>Demande d'autorisation de la caméra...</Text></View>;
-  if (hasPermission === false) return <View style={styles.container}><Text style={styles.text}>Pas d'accès à la caméra</Text></View>;
+  const handleBarCodeScanned = ({ data }: { type: string; data: string }) => {
+    setScanned(true);
+    promptActionForManager(data);
+  };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Scanner la salle</Text>
-      <Text style={styles.subtitle}>Scannez le QR Code affiché par la salle pour vous y inscrire.</Text>
-      
-      <View style={styles.cameraContainer}>
-        <CameraView
-          onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
-          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-          style={StyleSheet.absoluteFillObject}
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      {AlertComponent}
+
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Ionicons name="arrow-back" size={22} color={colors.text} />
+        </TouchableOpacity>
+        <Text style={styles.headerLabel}>ACCÈS SALLE</Text>
+      </View>
+
+      <Text style={styles.title}>Rejoindre une salle</Text>
+      <Text style={styles.subtitle}>
+        Scannez le QR Code affiché à l'accueil de votre salle ou saisissez son identifiant ci-dessous.
+      </Text>
+
+      <View style={styles.cameraCard}>
+        {hasPermission === true ? (
+          <View style={styles.cameraContainer}>
+            <CameraView
+              onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              style={StyleSheet.absoluteFillObject}
+            />
+          </View>
+        ) : (
+          <View style={styles.cameraFallback}>
+            <Ionicons name="qr-code-outline" size={48} color={colors.primary} />
+            <Text style={styles.fallbackTitle}>
+              {hasPermission === null
+                ? 'Initialisation de la caméra...'
+                : Platform.OS === 'web'
+                  ? 'Caméra indisponible sur ce navigateur'
+                  : 'Accès caméra refusé'}
+            </Text>
+            <Text style={styles.fallbackText}>
+              Utilisez le champ ci-dessous pour coller le lien ou le code fourni par votre salle.
+            </Text>
+          </View>
+        )}
+
+        {scanned && (
+          <Button
+            title="SCANNER À NOUVEAU"
+            variant="secondary"
+            onPress={() => setScanned(false)}
+            style={{ marginTop: 8 }}
+          />
+        )}
+      </View>
+
+      <View style={styles.manualCard}>
+        <Text style={styles.manualLabel}>SAISIE MANUELLE (CODE OU LIEN SALLE)</Text>
+        <Input
+          placeholder="Collez l'ID ou le lien QR de la salle..."
+          value={manualCode}
+          onChangeText={setManualCode}
+          autoCapitalize="none"
+        />
+        <Button
+          title="CONTINUER AVEC CE CODE"
+          onPress={() => promptActionForManager(manualCode)}
         />
       </View>
-      
-      <Button title="Annuler" onPress={() => navigation.goBack()} color={colors.error} />
-      {scanned && <Button title={'Appuyez pour scanner à nouveau'} onPress={() => setScanned(false)} color={colors.primary} />}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  title: { color: colors.primary, fontSize: 28, fontWeight: 'bold', marginBottom: 16 },
-  subtitle: { color: colors.textSecondary, fontSize: 16, textAlign: 'center', marginBottom: 32 },
-  cameraContainer: { width: 300, height: 300, overflow: 'hidden', borderRadius: 24, marginBottom: 24, borderWidth: 2, borderColor: colors.primary },
-  text: { color: colors.text }
+  container: {
+    flexGrow: 1,
+    backgroundColor: colors.background,
+    padding: 24,
+    paddingTop: Platform.OS === 'ios' ? 56 : 32,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+  },
+  backBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerLabel: {
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  title: {
+    color: colors.text,
+    fontSize: 28,
+    fontWeight: '900',
+    marginBottom: 8,
+  },
+  subtitle: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  cameraCard: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  cameraContainer: {
+    width: '100%',
+    maxWidth: 320,
+    height: 280,
+    overflow: 'hidden',
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  cameraFallback: {
+    width: '100%',
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 24,
+    alignItems: 'center',
+  },
+  fallbackTitle: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 12,
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  fallbackText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  manualCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 18,
+  },
+  manualLabel: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+    marginBottom: 10,
+  },
 });

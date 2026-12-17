@@ -5,7 +5,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -14,6 +13,7 @@ import {
 
 import { Input } from '../components/Input';
 import { Button } from '../components/Button';
+import { useAlert } from '../components/CustomAlert';
 import { colors } from '../theme/colors';
 import { AuthContext } from '../context/AuthContext';
 import { API_URL } from '../config';
@@ -30,15 +30,18 @@ export default function LoginScreen({ route, navigation }: Props) {
   const [loading, setLoading] = useState(false);
 
   const { login } = useContext(AuthContext);
+  const { showAlert, AlertComponent } = useAlert();
 
   const intent = route.params?.intent;
+  const managerId = route.params?.managerId;
 
   const handleLogin = async () => {
-    if (!phoneNumber || !password) {
-      Alert.alert(
-        'Champs requis',
-        'Veuillez remplir tous les champs.'
-      );
+    if (!phoneNumber.trim() || !password) {
+      showAlert({
+        type: 'warning',
+        title: 'Champs requis',
+        message: 'Veuillez remplir votre numéro de téléphone et votre mot de passe.',
+      });
       return;
     }
 
@@ -51,19 +54,18 @@ export default function LoginScreen({ route, navigation }: Props) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          phoneNumber,
+          phoneNumber: phoneNumber.trim(),
           password,
         }),
       });
 
-      let data = null;
-
+      let data: any = null;
       const text = await response.text();
 
       if (text) {
         try {
           data = JSON.parse(text);
-        } catch (e) {
+        } catch {
           console.warn('Response is not JSON:', text);
         }
       }
@@ -71,17 +73,42 @@ export default function LoginScreen({ route, navigation }: Props) {
       if (response.ok && data && data.jwt) {
         if (intent === 'RENEW' && data.role === 'CLIENT') {
           try {
-            await fetch(`${API_URL}/client/renew`, {
+            const renewRes = await fetch(`${API_URL}/client/renew`, {
               method: 'POST',
               headers: {
+                'Content-Type': 'application/json',
                 Authorization: `Bearer ${data.jwt}`,
               },
+              body: JSON.stringify(managerId ? { managerQrCodeId: managerId } : {}),
             });
-
-            Alert.alert(
-              'Renouvellement',
-              'Votre demande de paiement a été signalée au gérant. Vous êtes maintenant "En attente".'
-            );
+            const renewData = await renewRes.json().catch(() => ({}));
+            if (renewRes.ok) {
+              showAlert({
+                type: 'success',
+                title: 'Renouvellement demandé',
+                message: 'Votre demande de paiement a été signalée au gérant. Vous êtes maintenant "En attente".',
+                buttons: [
+                  {
+                    text: 'Continuer',
+                    onPress: () => { void login(data.jwt, data.role as Role, data.qrCodeId); },
+                  },
+                ],
+              });
+              return;
+            } else {
+              showAlert({
+                type: 'info',
+                title: 'Information renouvellement',
+                message: renewData?.message || 'Connexion réussie.',
+                buttons: [
+                  {
+                    text: 'Continuer',
+                    onPress: () => { void login(data.jwt, data.role as Role, data.qrCodeId); },
+                  },
+                ],
+              });
+              return;
+            }
           } catch (e) {
             console.error('Renew error', e);
           }
@@ -93,16 +120,18 @@ export default function LoginScreen({ route, navigation }: Props) {
           data.qrCodeId
         );
       } else {
-        Alert.alert(
-          'Connexion impossible',
-          data?.message || 'Identifiants incorrects.'
-        );
+        showAlert({
+          type: 'error',
+          title: 'Connexion impossible',
+          message: data?.message || 'Identifiants incorrects.',
+        });
       }
-    } catch (error) {
-      Alert.alert(
-        'Erreur de connexion',
-        'Impossible de joindre le serveur. Vérifiez votre connexion internet.'
-      );
+    } catch {
+      showAlert({
+        type: 'error',
+        title: 'Erreur de connexion',
+        message: 'Impossible de joindre le serveur. Vérifiez votre connexion internet.',
+      });
     } finally {
       setLoading(false);
     }
@@ -113,6 +142,7 @@ export default function LoginScreen({ route, navigation }: Props) {
       style={styles.keyboardContainer}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      {AlertComponent}
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"

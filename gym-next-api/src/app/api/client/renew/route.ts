@@ -10,17 +10,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'Non autorise' }, { status: 401 });
     }
 
-    const { managerQrCodeId } = await req.json();
-    if (!managerQrCodeId || typeof managerQrCodeId !== 'string') {
-      return NextResponse.json({ message: 'QR Code de la salle requis' }, { status: 400 });
+    const body = await req.json().catch(() => ({}));
+    const managerQrCodeId = typeof body?.managerQrCodeId === 'string' ? body.managerQrCodeId.trim() : '';
+
+    const client = await prisma.user.findUnique({ where: { id: auth.userId } });
+    if (!client) {
+      return NextResponse.json({ message: 'Client introuvable' }, { status: 404 });
     }
 
-    const [client, manager] = await Promise.all([
-      prisma.user.findUnique({ where: { id: auth.userId } }),
-      prisma.user.findUnique({ where: { qrCodeId: managerQrCodeId, role: 'MANAGER' } }),
-    ]);
+    const manager = managerQrCodeId
+      ? await prisma.user.findUnique({ where: { qrCodeId: managerQrCodeId, role: 'MANAGER' } })
+      : client.managerId
+        ? await prisma.user.findUnique({ where: { id: client.managerId, role: 'MANAGER' } })
+        : null;
 
-    if (!client || !manager) {
+    if (!manager) {
       return NextResponse.json({ message: 'Salle introuvable' }, { status: 404 });
     }
 
@@ -38,15 +42,26 @@ export async function POST(req: NextRequest) {
         paymentStatus: 'PENDING',
         subscriptionEndDate: client.subscriptionEndDate || new Date(),
       },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        phoneNumber: true,
+        qrCodeId: true,
+        role: true,
+        managerId: true,
+        subscriptionEndDate: true,
+        paymentStatus: true,
+        createdAt: true,
+      },
     });
 
-    // Enregistrer la notification en BDD et envoyer le Push Expo au manager
     await createAndSendNotification({
       userId: manager.id,
       title: '📋 Nouvelle demande de renouvellement',
       message: `${client.firstName || 'Un client'} ${client.lastName || ''} demande le renouvellement de son abonnement.`,
       data: { type: 'RENEWAL_REQUEST', userId: client.id },
-    }).catch(error => console.error('Erreur notification renouvellement:', error));
+    }).catch((error) => console.error('Erreur notification renouvellement:', error));
 
     return NextResponse.json({
       message: 'Demande de renouvellement envoyee au gerant.',
